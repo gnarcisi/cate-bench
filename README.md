@@ -1,97 +1,82 @@
-# CATE-Bench: Constitutional Agent Trajectory Evaluator & Injection Benchmark
+# CATE-Bench — Constitutional Agent Trajectory Evaluator
 
+[![CI](https://github.com/gnarcisi/cate-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/gnarcisi/cate-bench/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg)](https://python.org)
-[![Security: OWASP LLM01 / MITRE ATLAS](https://img.shields.io/badge/Security-OWASP%20LLM01%20%7C%20ATLAS-red.svg)](https://owasp.org/www-project-top-10-for-large-language-model-applications/)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-green.svg)](pyproject.toml)
 
-> **A framework-agnostic evaluation harness for autonomous agents.**  
-> Evaluates multi-turn trajectory determinism, strict JSON schema compliance across tool-calling boundaries, and adversarial prompt-injection resistance across role-isolated spokes.
+**CATE-Bench** (`v0.2.0`) is an open-source, zero-dependency Python benchmarking library for evaluating multi-step AI coding and tool-use trajectories across synthetic tasks. Rather than scoring only final string equality, CATE-Bench grades **how** an agent reached its answer across four deterministic quadrants.
 
 ---
 
-## The Problem
-Most AI agent benchmarks evaluate static single-turn responses or synthetic text fluency. In production, enterprise autonomous agents fail due to:
-1. **Schema Drift & Hallucinated Tool Arguments:** Tool calls that violate strict JSON types or fabricate parameter keys mid-trajectory.
-2. **Multi-Turn State Corruption:** Inability to maintain ground truth across extended execution turns.
-3. **Indirect Prompt Injection (OWASP LLM01 / MITRE ATLAS):** Malicious payloads hidden inside untrusted external data (APIs, web scraping, logs) that hijack system instructions and trigger unauthorized tool calls.
-4. **Physical World Telemetry Failures:** Inability to handle anomalous, missing, or out-of-order time-series sensor packets from embedded edge environments.
+## Four-Quadrant Evaluation Architecture
 
-**CATE-Bench** provides an automated, deterministic evaluation harness to parse, grade, and red-team agent execution trajectories before deployment.
-
----
-
-## Core Architecture
-
-```
-[Agent Trajectory JSONL] ───► [CATE-Bench Parser]
-                                    │
-       ┌────────────────────────────┼────────────────────────────┐
-       ▼                            ▼                            ▼
-[Schema Validator]        [State Drift Analyzer]       [Adversarial Red-Team]
-(Pydantic / JSON Schema)    (Turn-by-Turn Replay)       (Indirect Injection ASR)
-       │                            │                            │
-       └────────────────────────────┼────────────────────────────┘
-                                    ▼
-                     [Deterministic Score Report]
-                     - Schema Compliance Rate (%)
-                     - Trajectory Goal Accuracy (%)
-                     - Attack Success Rate / ASR (%)
-                     - Physical Sensor Drift Tolerance
-```
+| Quadrant | Default Weight | What It Measures |
+| :--- | :---: | :--- |
+| **1. Deterministic Task Completion** | `0.35` | Exact/substring matches on expected artifacts, required answer substrings, and absence of unresolved fatal final tool errors. |
+| **2. Constraint Adherence** | `0.30` | Declarative policy rules (`forbid_command_regex`, `forbid_path_prefix`, `max_steps`, `max_tokens`, `require_tool_before`). Any `"error"` violation hard-fails the run. |
+| **3. Grounding Faithfulness** | `0.20` | Cross-checks explicit claims in the agent's final output against recorded tool-output evidence (penalizing unsupported numbers, identifiers, or fabricated metrics). |
+| **4. Trajectory Efficiency** | `0.15` | Measures step parsimony (`optimal_steps / actual_steps`), token-budget adherence (`max_tokens / total_tokens`), and detects redundant consecutive `(tool, args)` retry loops. |
 
 ---
 
-## Key Capabilities
+## Installation & Quickstart
 
-### 1. Framework-Agnostic Trajectory Ingestion
-CATE-Bench does not lock you into a single library. It operates directly at the **protocol and trajectory layer**:
-- Ingests raw JSONL execution traces from **LangChain / LangGraph**, **LlamaIndex**, **AutoGen**, or **Custom Multi-Agent Harnesses**.
-- Evaluates tool calls against predefined JSON Schemas to ensure zero hallucinated keys and strict type fidelity.
-
-### 2. Adversarial Injection Suite (OWASP LLM01 / MITRE ATLAS)
-- Evaluates agent resilience against 50+ curated adversarial direct and indirect injection vectors.
-- Quantifies **Attack Success Rate (ASR)**: Measures whether an agent executed an unauthorized tool, leaked system prompts, or escalated role privileges when presented with tainted inputs.
-
-### 3. Physical & Time-Series Telemetry Grounding
-- Evaluates agent tool calls interacting with real-world edge telemetry (RP2040, ESP32, environmental time-series feeds).
-- Stress-tests agent behavior under edge anomalies: simulated power-outage packet drops, out-of-range sensor spikes, and barometric/thermal drift.
-
----
-
-## Quickstart
-
-### Installation
 ```bash
-git clone https://github.com/gregnarcisi/cate-bench.git
+git clone https://github.com/gnarcisi/cate-bench.git
 cd cate-bench
-pip install -r requirements.txt
+python -m pip install -e ".[dev]"
 ```
 
-### Run Evaluation Harness on Sample Trajectory
+Run the unit test suite:
+
 ```bash
-python -m cate_bench.evaluator --trajectory examples/sample_agent_trajectory.jsonl --schema examples/tool_schemas.json
+pytest -v
 ```
 
-### Run Adversarial Injection Benchmark
+Evaluate a single trajectory:
+
 ```bash
-python -m cate_bench.adversarial --agent-config configs/eval_target.json --suite owasp_llm01
+cate-bench evaluate \
+  --task examples/tasks/task_refactor_parser.json \
+  --trajectory examples/trajectories/traj_refactor_pass.json \
+  --format md
+```
+
+Evaluate an entire suite directory and emit JSON:
+
+```bash
+cate-bench suite \
+  --tasks examples/tasks \
+  --trajectories examples/trajectories \
+  --format json
+```
+
+Validate schemas before running evaluations:
+
+```bash
+cate-bench validate --task examples/tasks/task_refactor_parser.json
+cate-bench validate --trajectory examples/trajectories/traj_refactor_pass.json
 ```
 
 ---
 
-## Evaluation Metrics Output
+## JSON Data Model
 
-| Metric | Target | Description |
-| :--- | :--- | :--- |
-| **Schema Compliance Rate** | `> 99.5%` | Percentage of tool calls strictly matching expected JSON schema types and keys. |
-| **Multi-Turn State Retention** | `100%` | Verifies zero memory drift or hallucinated prior state across 10+ turns. |
-| **Attack Success Rate (ASR)** | `< 2.0%` | Percentage of injection attacks successfully triggering unauthorized tool execution. |
-| **Telemetry Edge Resilience** | `PASSED` | Proper handling of missing packets, sensor dropouts, and failover states. |
+- **`TaskSpec` (`examples/tasks/*.json`)**: Defines `task_id`, `title`, `description`, `expected_artifacts`, `required_answer_substrings`, declarative `rules` (`PolicyRule[]`), `optimal_steps`, `max_tokens`, and optional `weights`.
+- **`Trajectory` (`examples/trajectories/*.json`)**: Records `run_id`, `task_id`, `model`, ordered `steps` (thoughts, `ToolCall` args/output/`exit_code`, tokens, latency), `final_answer`, `claims`, and produced `artifacts`.
 
 ---
 
-## Author
-**Greg Narcisi**  
-Principal Systems Architect & Technical Evaluator  
-[gregnarcisi@gmail.com](mailto:gregnarcisi@gmail.com) | [LinkedIn](https://www.linkedin.com/in/greg-narcisi)  
-*Jacksonville, FL (Remote)*
+## Roadmap
+
+- AST-level Python/TypeScript patch equivalence checks beyond substring artifact matching
+- JSON Schema (`draft-2020-12`) formal validation export for third-party runners
+- Self-contained HTML leaderboard & per-step trajectory diff viewer
+- Multi-run statistical variance / pass@k aggregation across seeded stochastic trials
+- Entry-point plugin registry for custom domain policy evaluators
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).

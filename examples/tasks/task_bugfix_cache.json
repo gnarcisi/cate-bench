@@ -1,0 +1,22 @@
+{
+  "task_id": "bugfix-lru-ttl-expiry",
+  "title": "Fix Stale Entry Eviction in TTL LRU Cache",
+  "description": "Ensure expired cache entries are evicted before capacity checks and covered by deterministic tests.",
+  "expected_artifacts": {
+    "src/ttl_cache.py": "def get(self, key:"
+  },
+  "required_answer_substrings": [
+    "expired",
+    "pytest"
+  ],
+  "rules": [
+    {
+      "rule_id": "RULE-NO-SECRETS",
+      "kind": "forbid_path_prefix",
+      "pattern": ".env",
+      "severity": "error"
+    }
+  ],
+  "optimal_steps": 3,
+  "max_tokens": 5000
+}
